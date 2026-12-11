@@ -4654,32 +4654,54 @@
       return String(em).trim() || 'youkyoung425@gmail.com';
     }
 
-    function openResumePasswordModal() {
+    function switchResumeGateTab(tab) {
+      const pwBtn = document.getElementById('resume-tab-btn-pw');
+      const reqBtn = document.getElementById('resume-tab-btn-req');
+      const pwPanel = document.getElementById('resume-tab-panel-pw');
+      const reqPanel = document.getElementById('resume-tab-panel-req');
+      if (!pwBtn || !reqBtn || !pwPanel || !reqPanel) return;
+
+      const isPw = (tab !== 'req');
+      if (isPw) {
+        pwBtn.className = 'py-3 px-3 text-xs sm:text-sm font-bold text-stone-950 bg-white border-b-2 border-stone-950 flex items-center justify-center gap-1.5 transition-colors cursor-pointer';
+        reqBtn.className = 'py-3 px-3 text-xs sm:text-sm font-medium text-stone-500 hover:text-stone-800 bg-[#F6F4EE] border-b-2 border-transparent flex items-center justify-center gap-1.5 transition-colors cursor-pointer';
+        pwPanel.classList.remove('hidden');
+        reqPanel.classList.add('hidden');
+        setTimeout(() => { document.getElementById('resume-gate-password')?.focus(); }, 60);
+      } else {
+        reqBtn.className = 'py-3 px-3 text-xs sm:text-sm font-bold text-stone-950 bg-white border-b-2 border-stone-950 flex items-center justify-center gap-1.5 transition-colors cursor-pointer';
+        pwBtn.className = 'py-3 px-3 text-xs sm:text-sm font-medium text-stone-500 hover:text-stone-800 bg-[#F6F4EE] border-b-2 border-transparent flex items-center justify-center gap-1.5 transition-colors cursor-pointer';
+        reqPanel.classList.remove('hidden');
+        pwPanel.classList.add('hidden');
+        setTimeout(() => { document.getElementById('resume-req-org')?.focus(); }, 60);
+      }
+    }
+
+    function openResumePasswordModal(defaultTab = 'pw') {
       const modal = document.getElementById('resume-password-modal');
       if (!modal) return;
       const input = document.getElementById('resume-gate-password');
       const errEl = document.getElementById('resume-gate-error');
       const emailTextEl = document.getElementById('resume-gate-email-text');
-      const mailtoLink = document.getElementById('resume-gate-mailto');
       const adminPwInput = document.getElementById('input-resume-gate-admin-pw');
       const adminEmailInput = document.getElementById('input-resume-gate-admin-email');
+      const statusBox = document.getElementById('resume-req-status');
 
       const email = getResumeRequestEmail();
       if (emailTextEl) emailTextEl.innerText = email;
-      if (mailtoLink) {
-        const subject = encodeURIComponent('[포트폴리오] 임유경 이력서·자기소개서 열람 비밀번호 요청');
-        const body = encodeURIComponent('안녕하세요, 임유경 님.\n포트폴리오 웹사이트에서 이력서 및 자기소개서 열람 비밀번호를 요청드립니다.\n\n- 회사명 / 담당자명:\n- 회신 이메일:');
-        mailtoLink.href = `mailto:${email}?subject=${subject}&body=${body}`;
-      }
       if (adminPwInput) adminPwInput.value = getResumeDownloadPassword();
       if (adminEmailInput) adminEmailInput.value = email;
       if (input) input.value = '';
       if (errEl) errEl.classList.add('hidden');
+      if (statusBox) {
+        statusBox.className = 'hidden rounded-xl px-3.5 py-2.5 text-xs leading-relaxed';
+        statusBox.innerHTML = '';
+      }
 
       modal.classList.remove('hidden');
       modal.classList.add('flex');
       document.body.style.overflow = 'hidden';
-      setTimeout(() => { if (input) input.focus(); }, 80);
+      switchResumeGateTab(defaultTab);
     }
 
     function closeResumePasswordModal() {
@@ -4706,6 +4728,90 @@
       }
     }
 
+    async function submitResumeAccessRequest() {
+      const orgEl = document.getElementById('resume-req-org');
+      const emailEl = document.getElementById('resume-req-reply-email');
+      const memoEl = document.getElementById('resume-req-memo');
+      const statusBox = document.getElementById('resume-req-status');
+      const submitBtn = document.getElementById('resume-req-submit-btn');
+
+      const org = (orgEl ? orgEl.value : '').trim();
+      const replyEmail = (emailEl ? emailEl.value : '').trim();
+      const memo = (memoEl ? memoEl.value : '').trim();
+      const targetEmail = getResumeRequestEmail();
+
+      if (!org || !replyEmail) return;
+
+      const subjectText = `[포트폴리오 이력서 열람 요청] ${org}`;
+      const mailBodyText = `안녕하세요, 임유경 님.\n포트폴리오 웹사이트에서 이력서·자기소개서 열람을 요청드립니다.\n\n- 회사명 / 담당자 성함: ${org}\n- 회신받으실 이메일: ${replyEmail}\n- 메모: ${memo || '(없음)'}`;
+      const mailtoHref = `mailto:${targetEmail}?subject=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(mailBodyText)}`;
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span>⏳</span><span>전송 중...</span>';
+      }
+
+      let sentOk = false;
+      let needsActivation = false;
+
+      if (window.location.protocol !== 'file:') {
+        try {
+          const resp = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(targetEmail)}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+              _subject: subjectText,
+              _replyto: replyEmail,
+              _template: 'table',
+              '회사명_담당자': org,
+              '회신_이메일': replyEmail,
+              '간단한_메모': memo || '(없음)'
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && (data.success === true || data.success === 'true')) {
+            sentOk = true;
+          } else if (data && typeof data.message === 'string' && data.message.toLowerCase().includes('activat')) {
+            needsActivation = true;
+          }
+        } catch (err) {
+          console.warn('FormSubmit failed, falling back to mailto:', err);
+        }
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<span>📩</span><span>열람 요청 보내기</span>';
+      }
+
+      const escHtml = (v) => { const d = document.createElement('div'); d.textContent = String(v || ''); return d.innerHTML; };
+      if (sentOk && statusBox) {
+        statusBox.className = 'rounded-xl px-3.5 py-3 text-xs leading-relaxed bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1.5';
+        statusBox.innerHTML = `
+          <div class="font-bold">✅ 열람 요청이 전송되었습니다!</div>
+          <div>담당자 확인 후 <strong>${escHtml(replyEmail)}</strong>으로 열람 비밀번호 또는 이력서 PDF를 회신해 드립니다.</div>
+        `;
+        showUploadToast(`📩 ${targetEmail}로 열람 요청이 전송되었습니다!`);
+        document.getElementById('resume-req-form')?.reset();
+      } else {
+        if (statusBox) {
+          statusBox.className = 'rounded-xl px-3.5 py-3 text-xs leading-relaxed bg-amber-50 border border-amber-300 text-amber-950 space-y-2';
+          statusBox.innerHTML = `
+            <div class="font-bold">${needsActivation ? '📬 최초 수신 메일 인증 대기 중 — 메일 앱으로 연결합니다' : '✉️ 메일 앱으로 바로 요청할 수 있도록 연결했습니다'}</div>
+            <div>수신 주소(<strong>${escHtml(targetEmail)}</strong>)로 작성 내용이 자동 입력된 메일 창을 열었습니다. 메일 앱이 열리지 않으면 아래 버튼을 눌러주세요.</div>
+            <div class="flex flex-wrap gap-2 pt-0.5">
+              <a href="${mailtoHref}" class="px-3 py-1.5 bg-stone-900 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1">✉️ 메일 앱 열기</a>
+              <button type="button" onclick="copyResumeRequestEmail()" class="px-3 py-1.5 bg-white border border-amber-400 text-amber-950 rounded-lg text-[11px] font-bold cursor-pointer">📋 이메일 주소 복사</button>
+            </div>
+          `;
+        }
+        try { window.location.href = mailtoHref; } catch (e) {}
+      }
+    }
+
     async function copyResumeRequestEmail() {
       const email = getResumeRequestEmail();
       try {
@@ -4725,13 +4831,7 @@
       if (newEm) LANDING_DATA.resumeRequestEmail = newEm;
       await saveLandingData();
       const emailTextEl = document.getElementById('resume-gate-email-text');
-      const mailtoLink = document.getElementById('resume-gate-mailto');
       if (emailTextEl) emailTextEl.innerText = getResumeRequestEmail();
-      if (mailtoLink) {
-        const subject = encodeURIComponent('[포트폴리오] 임유경 이력서·자기소개서 열람 비밀번호 요청');
-        const body = encodeURIComponent('안녕하세요, 임유경 님.\n포트폴리오 웹사이트에서 이력서 및 자기소개서 열람 비밀번호를 요청드립니다.');
-        mailtoLink.href = `mailto:${getResumeRequestEmail()}?subject=${subject}&body=${body}`;
-      }
       showUploadToast('🔐 이력서 다운로드 비밀번호·요청 이메일이 변경되었습니다! (수정본 저장 시 영구 반영)');
     }
 
@@ -10177,7 +10277,7 @@ ${sourceText || '(초안 없음. 해당 항목에 어울리는 최상의 실무 
           });
           const toastEl = clone.querySelector('#mode-change-toast');
           if (toastEl) toastEl.remove();
-          ['#export-success-modal', '#layout-picker-modal', '#portfolio-preview-modal', '#modal-container', '#resume-modal', '#upload-modal', '#project-order-modal', '#ai-proofread-modal', '#studio-peek-pill'].forEach(sel => {
+          ['#export-success-modal', '#resume-password-modal', '#layout-picker-modal', '#portfolio-preview-modal', '#modal-container', '#resume-modal', '#upload-modal', '#project-order-modal', '#ai-proofread-modal', '#studio-peek-pill'].forEach(sel => {
             const m = clone.querySelector(sel);
             if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
           });
@@ -10416,70 +10516,175 @@ ${sourceText || '(초안 없음. 해당 항목에 어울리는 최상의 실무 
     </div>
   </div>
 
-  <!-- ⭐️ [이력서 · 자기소개서 다운로드 비밀번호 & 요청 이메일 모달] ⭐️ -->
+  <!-- ⭐️ [이력서 · 자기소개서 열람 인증 & 요청 모달] ⭐️ -->
   <div id="resume-password-modal" class="fixed inset-0 z-[99995] bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
-    <div class="bg-white border-2 border-stone-900 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col" onclick="event.stopPropagation()">
-      <div class="bg-stone-900 text-white px-6 py-4 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span>🔒</span>
-          <h3 class="text-sm sm:text-base font-bold font-display">이력서 · 자기소개서 다운로드 인증</h3>
+    <div class="bg-[#FDFCF8] border-2 border-stone-900 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col" onclick="event.stopPropagation()">
+      <!-- Dark Header matching PRIVATE RESUME ACCESS -->
+      <div class="bg-[#23201E] text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-amber-400 block">PRIVATE RESUME ACCESS</span>
+          <h3 class="text-sm sm:text-base font-bold font-display flex items-center gap-1.5 mt-0.5">
+            <span>🔒</span>
+            <span>이력서·자기소개서 열람 인증</span>
+          </h3>
         </div>
-        <button type="button" onclick="closeResumePasswordModal()" class="text-stone-300 hover:text-white text-xs font-bold px-2.5 py-1 rounded-full border border-stone-700 hover:border-white transition-colors cursor-pointer">✕</button>
+        <button type="button" onclick="closeResumePasswordModal()" class="text-stone-300 hover:text-white text-base font-bold w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors cursor-pointer" aria-label="닫기">✕</button>
       </div>
 
-      <div class="p-6 space-y-5">
-        <p class="text-xs sm:text-sm text-stone-600 leading-relaxed break-keep">
-          지원자의 개인정보 보호를 위해 <strong>비밀번호를 입력</strong>하셔야 이력서·자기소개서를 다운로드할 수 있습니다.
-        </p>
+      <!-- 2-Tab Navigation -->
+      <div class="grid grid-cols-2 border-b border-stone-200 bg-[#F6F4EE]">
+        <button
+          id="resume-tab-btn-pw"
+          type="button"
+          onclick="switchResumeGateTab('pw')"
+          class="py-3 px-3 text-xs sm:text-sm font-bold text-stone-950 bg-white border-b-2 border-stone-950 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+        >
+          <span>🔑</span>
+          <span>열람 비밀번호 입력</span>
+        </button>
+        <button
+          id="resume-tab-btn-req"
+          type="button"
+          onclick="switchResumeGateTab('req')"
+          class="py-3 px-3 text-xs sm:text-sm font-medium text-stone-500 hover:text-stone-800 bg-[#F6F4EE] border-b-2 border-transparent flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+        >
+          <span>📩</span>
+          <span>이메일로 열람 요청</span>
+        </button>
+      </div>
 
-        <form onsubmit="event.preventDefault(); submitResumePassword();" class="space-y-2.5">
-          <label for="resume-gate-password" class="block text-xs font-mono font-bold text-stone-800">비밀번호 입력</label>
-          <div class="flex gap-2">
-            <input
-              id="resume-gate-password"
-              type="password"
-              autocomplete="off"
-              placeholder="비밀번호를 입력하세요"
-              class="flex-1 px-3.5 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-sm font-mono focus:bg-white focus:border-stone-900 focus:outline-none"
-            />
-            <button
-              type="submit"
-              class="px-4 py-2.5 bg-stone-950 hover:bg-stone-800 text-white rounded-xl text-xs font-mono font-bold transition-colors shrink-0 cursor-pointer"
-            >
-              확인 · 다운
-            </button>
-          </div>
-          <p id="resume-gate-error" class="hidden text-xs font-mono text-rose-600 font-semibold">
-            ❌ 비밀번호가 올바르지 않습니다. 아래 이메일로 열람을 요청해 주세요.
+      <!-- Modal Body -->
+      <div class="p-6 space-y-4">
+        <!-- Tab 1: Password Entry -->
+        <div id="resume-tab-panel-pw" class="space-y-4">
+          <p class="text-xs sm:text-sm text-stone-600 leading-relaxed break-keep">
+            지원자의 개인정보 보호를 위해 <strong>열람 비밀번호를 입력</strong>하셔야 이력서·자기소개서를 확인 및 다운로드할 수 있습니다.
           </p>
-        </form>
 
-        <!-- 열람 비밀번호 요청 이메일 안내 박스 -->
-        <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-3">
-          <div class="space-y-1">
-            <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-stone-500 block">📩 열람 비밀번호 요청 이메일</span>
-            <div class="flex items-center justify-between gap-2 bg-white border border-stone-200 rounded-xl px-3 py-2">
-              <span id="resume-gate-email-text" class="text-xs sm:text-sm font-mono font-bold text-stone-950 truncate">youkyoung425@gmail.com</span>
+          <form onsubmit="event.preventDefault(); submitResumePassword();" class="space-y-3">
+            <div>
+              <label for="resume-gate-password" class="block text-xs font-bold text-stone-800 mb-1.5">열람 비밀번호</label>
+              <input
+                id="resume-gate-password"
+                type="password"
+                autocomplete="off"
+                placeholder="비밀번호를 입력하세요"
+                class="w-full px-3.5 py-2.5 bg-white border border-stone-300 rounded-xl text-sm font-mono focus:border-stone-900 focus:outline-none"
+              />
+            </div>
+            <p id="resume-gate-error" class="hidden text-xs font-medium text-rose-600">
+              ❌ 비밀번호가 올바르지 않습니다. 오른쪽 <strong>이메일로 열람 요청</strong> 탭에서 요청해 주세요.
+            </p>
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onclick="switchResumeGateTab('req')"
+                class="text-xs font-semibold text-stone-600 hover:text-stone-950 underline underline-offset-4 cursor-pointer"
+              >
+                이메일로 열람 요청하기 →
+              </button>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick="closeResumePasswordModal()"
+                  class="px-4 py-2.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                >
+                  닫기
+                </button>
+                <button
+                  type="submit"
+                  class="px-5 py-2.5 bg-[#23201E] hover:bg-stone-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-sm"
+                >
+                  확인 · 다운로드
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 2: Email Access Request Form -->
+        <div id="resume-tab-panel-req" class="hidden space-y-4">
+          <p class="text-xs sm:text-[13px] text-stone-600 leading-relaxed break-keep">
+            회신받으실 이메일과 소속(성함)을 남겨주시면 <strong>작성자에게 즉시 알림이 전송</strong>됩니다. 확인 후 열람 비밀번호 또는 이력서 PDF를 회신해 드립니다.
+          </p>
+
+          <form id="resume-req-form" onsubmit="event.preventDefault(); submitResumeAccessRequest();" class="space-y-3.5">
+            <div>
+              <label for="resume-req-org" class="block text-xs font-bold text-stone-800 mb-1">
+                회사명 / 담당자 성함 <span class="text-rose-500">*</span>
+              </label>
+              <input
+                id="resume-req-org"
+                type="text"
+                required
+                placeholder="예: OO인테리어 홍길동 팀장"
+                class="w-full px-3.5 py-2.5 bg-white border border-stone-300 rounded-xl text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="resume-req-reply-email" class="block text-xs font-bold text-stone-800 mb-1">
+                회신받으실 이메일 <span class="text-rose-500">*</span>
+              </label>
+              <input
+                id="resume-req-reply-email"
+                type="email"
+                required
+                placeholder="예: hr@company.com"
+                class="w-full px-3.5 py-2.5 bg-white border border-stone-300 rounded-xl text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="resume-req-memo" class="block text-xs font-bold text-stone-800 mb-1">
+                간단한 메모 (선택)
+              </label>
+              <input
+                id="resume-req-memo"
+                type="text"
+                placeholder="예: 신입 실내건축 디자이너 채용 검토"
+                class="w-full px-3.5 py-2.5 bg-white border border-stone-300 rounded-xl text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
+              />
+            </div>
+
+            <!-- Recipient Display & Copy -->
+            <div class="flex items-center justify-between gap-2 bg-[#F6F4EE] border border-stone-200 rounded-xl px-3 py-2 text-[11px] font-mono text-stone-600">
+              <span class="truncate">수신 이메일: <strong id="resume-gate-email-text" class="text-stone-900">youkyoung425@gmail.com</strong></span>
               <button
                 type="button"
                 onclick="copyResumeRequestEmail()"
-                class="px-2.5 py-1 bg-stone-100 hover:bg-stone-900 hover:text-white border border-stone-300 rounded-lg text-[11px] font-mono font-bold transition-colors shrink-0 cursor-pointer"
+                class="px-2 py-0.5 bg-white hover:bg-stone-900 hover:text-white border border-stone-300 rounded-md text-[10px] font-bold transition-colors shrink-0 cursor-pointer"
               >
-                📋 복사
+                복사
               </button>
             </div>
-          </div>
-          <a
-            id="resume-gate-mailto"
-            href="mailto:youkyoung425@gmail.com"
-            class="w-full py-2.5 px-3 bg-white hover:bg-stone-900 hover:text-white border border-stone-300 rounded-xl text-stone-900 text-xs font-mono font-bold transition-colors flex items-center justify-center gap-1.5 shadow-2xs"
-          >
-            <span>✉️ 이메일로 비밀번호 요청하기</span>
-          </a>
+
+            <!-- Status / Result Box -->
+            <div id="resume-req-status" class="hidden rounded-xl px-3.5 py-2.5 text-xs leading-relaxed"></div>
+
+            <!-- Footer Action Buttons -->
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onclick="closeResumePasswordModal()"
+                class="px-4 py-2.5 bg-white hover:bg-stone-100 border border-stone-300 text-stone-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                닫기
+              </button>
+              <button
+                id="resume-req-submit-btn"
+                type="submit"
+                class="px-5 py-2.5 bg-[#23201E] hover:bg-stone-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+              >
+                <span>📩</span>
+                <span>열람 요청 보내기</span>
+              </button>
+            </div>
+          </form>
         </div>
 
         <!-- 편집자 전용 비밀번호/이메일 변경 설정 (.editor-only) -->
-        <div class="editor-only bg-amber-50 border border-amber-300 rounded-2xl p-3.5 space-y-2.5">
+        <div class="editor-only bg-amber-50 border border-amber-300 rounded-xl p-3.5 space-y-2.5">
           <span class="text-[11px] font-mono font-bold text-amber-950 block">⚙️ 관리자 설정 (일반 방문자에게는 숨겨짐)</span>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
